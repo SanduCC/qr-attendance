@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>4.2.0</version>
         <relativePath/>
     </parent>
 
@@ -20,7 +20,7 @@
     <properties>
         <java.version>25</java.version>
         <zxing.version>3.5.4</zxing.version>
-        <fastexcel.version>0.20.2</fastexcel.version>
+        <fastexcel.version>0.20.3</fastexcel.version>
     </properties>
 
     <dependencies>
