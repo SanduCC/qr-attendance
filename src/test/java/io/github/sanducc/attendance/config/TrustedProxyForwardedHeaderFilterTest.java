@@ -124,6 +124,27 @@ class TrustedProxyForwardedHeaderFilterTest {
     }
 
     @Test
+    void aClientsForwardedHeaderCannotChangeSchemeOrHost() throws Exception {
+        HttpServletRequest seen = filtered(cloudRunRequest("/a/x", null, "for=1.2.3.4;proto=http;host=evil.example"));
+
+        assertThat(seen.getRequestURL()).hasToString("https://" + HOST + "/a/x");
+        assertThat(seen.isSecure()).isTrue();
+        assertThat(seen.getHeader("Forwarded")).isNull();
+    }
+
+    @Test
+    void aClientsForwardedPrefixIsIgnoredAndHidden() throws Exception {
+        MockHttpServletRequest request = cloudRunRequest("/a/x", null, null);
+        request.addHeader("X-Forwarded-Prefix", "/evil");
+
+        HttpServletRequest seen = filtered(request);
+
+        assertThat(seen.getContextPath()).isEmpty();
+        assertThat(seen.getRequestURL()).hasToString("https://" + HOST + "/a/x");
+        assertThat(seen.getHeader("X-Forwarded-Prefix")).isNull();
+    }
+
+    @Test
     void theOAuthRedirectUriIsTheHttpsRunAppUrl() throws Exception {
         ClientRegistration google = CommonOAuth2Provider.GOOGLE.getBuilder("google")
                 .clientId("client-id").clientSecret("client-secret").build();

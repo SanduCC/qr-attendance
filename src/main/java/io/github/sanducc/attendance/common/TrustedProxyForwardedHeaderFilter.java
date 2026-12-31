@@ -13,9 +13,11 @@ import org.springframework.web.filter.ForwardedHeaderFilter;
  * for the client address (issue #39).
  *
  * <p>Scheme, host and port still come from Spring's handling of {@code X-Forwarded-Proto} / {@code -Host} /
- * {@code -Port} / {@code Forwarded}, unchanged: that's what makes OAuth redirect URIs {@code https://…run.app/…},
+ * {@code -Port}: that's what makes OAuth redirect URIs {@code https://…run.app/…},
  * {@code request.isSecure()} true and HSTS sent behind Cloud Run. The forwarded headers are hidden from the rest of
- * the app as before.
+ * the app as before. The standard {@code Forwarded} header and {@code X-Forwarded-Prefix} are hidden too, but never
+ * used: the proxies we support all send {@code X-Forwarded-Proto}, and Cloud Run passes a client's own
+ * {@code Forwarded} on in front of its own, where Spring would read the client's scheme and host first.
  *
  * <p>Spring takes {@code getRemoteAddr()} from the <b>left-most</b> {@code Forwarded: for=} or
  * {@code X-Forwarded-For} value, and both can be written by the client: Cloud Run appends its entries to whatever the
@@ -28,6 +30,7 @@ public class TrustedProxyForwardedHeaderFilter extends ForwardedHeaderFilter {
     private final int trustedProxyHops;
 
     public TrustedProxyForwardedHeaderFilter(int trustedProxyHops) {
+        super(false);  // X-Forwarded-* only, not the standard Forwarded header
         if (trustedProxyHops < 0) {
             throw new IllegalArgumentException("trustedProxyHops must be >= 0");
         }

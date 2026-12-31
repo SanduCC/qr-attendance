@@ -76,7 +76,8 @@ address the container sees as its peer, and a wrong guess would silently give ev
 `http` redirect URIs), so the app counts hops instead.
 
 **What the app does.** With `FORWARD_HEADERS_STRATEGY=framework` it registers `TrustedProxyForwardedHeaderFilter` in
-place of Spring Boot's `ForwardedHeaderFilter`. Scheme, host and port are handled by Spring's code exactly as before
+place of Spring Boot's `ForwardedHeaderFilter`. Scheme, host and port are handled by Spring's code, from the
+`X-Forwarded-*` headers only (the proxy must send `X-Forwarded-Proto`; `Forwarded` and `X-Forwarded-Prefix` are ignored)
 (OAuth redirect URI `https://…run.app/login/oauth2/code/google`, `request.isSecure()`, HSTS), and the forwarded headers
 are still hidden from the rest of the app. Only the client IP differs: it's the `X-Forwarded-For` entry
 `TRUSTED_PROXY_HOPS` (`attendance.security.trusted-proxy-hops`) from the right. All `X-Forwarded-For` lines count as
