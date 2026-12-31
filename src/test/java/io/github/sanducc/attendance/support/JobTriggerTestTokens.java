@@ -69,6 +69,11 @@ public final class JobTriggerTestTokens {
         }
     }
 
+    /** The public half as a JWK set document, like the one Google publishes. */
+    public String publicJwkSet() {
+        return new JWKSet(key.toPublicJWK()).toString();
+    }
+
     /** A token Cloud Scheduler would send at {@code now}: valid for one hour. */
     public String valid(Instant now) {
         return sign(now, claims -> { });

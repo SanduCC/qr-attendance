@@ -1,6 +1,11 @@
 package io.github.sanducc.attendance.config;
 
-import java.net.http.HttpClient;
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.jwk.source.JWKSourceBuilder;
+import com.nimbusds.jose.proc.SecurityContext;
+import com.nimbusds.jose.util.DefaultResourceRetriever;
+import java.net.MalformedURLException;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -8,7 +13,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
-import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.core.OAuth2TokenValidator;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
@@ -19,7 +23,6 @@ import org.springframework.security.oauth2.jwt.JwtClaimValidator;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.JwtTimestampValidator;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
-import org.springframework.web.client.RestTemplate;
 
 /**
  * Verification of the Google-signed OIDC ID token that Cloud Scheduler sends with each call to
@@ -49,26 +52,28 @@ public final class JobTriggerTokens {
 
     /** Production decoder: Google's keys, RS256 only, plus {@link #validator}. */
     public static JwtDecoder googleDecoder(String audience, String serviceAccount, Clock clock) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(GOOGLE_JWK_SET_URI)
-                .jwsAlgorithm(SignatureAlgorithm.RS256)
-                .restOperations(jwksClient())
-                .build();
-        return withValidation(decoder, audience, serviceAccount, clock);
+        return withValidation(jwkSetDecoder(URI.create(GOOGLE_JWK_SET_URI)), audience, serviceAccount, clock);
     }
 
     /**
-     * What Boot 3's {@code new RestTemplateBuilder()} built here: the JDK HttpClient (the only HTTP client on the
-     * class path), 5 s connect and read timeouts, redirects followed. Boot 4 moved the builder into a separate
-     * module ({@code spring-boot-restclient}) this one call doesn't justify.
+     * Signature check only (RS256) against the keys published at {@code jwkSetUri}, fetched with 5 s connect and read
+     * timeouts. Nimbus fetches them itself: Spring Security's {@code withJwkSetUri} only takes a {@code RestTemplate},
+     * which Spring Framework 7.1 deprecated for removal. The cache settings are the ones {@code withJwkSetUri} uses:
+     * keys are cached, and fetched again when a token names an unknown one.
      */
-    static RestTemplate jwksClient() {
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(JWKS_TIMEOUT)
-                .followRedirects(HttpClient.Redirect.NORMAL)
-                .build();
-        JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(JWKS_TIMEOUT);
-        return new RestTemplate(requestFactory);
+    static NimbusJwtDecoder jwkSetDecoder(URI jwkSetUri) {
+        int timeout = Math.toIntExact(JWKS_TIMEOUT.toMillis());
+        try {
+            JWKSource<SecurityContext> keys = JWKSourceBuilder.create(jwkSetUri.toURL(),
+                            new DefaultResourceRetriever(timeout, timeout, JWKSourceBuilder.DEFAULT_HTTP_SIZE_LIMIT))
+                    .cache(true)
+                    .refreshAheadCache(false)
+                    .rateLimited(false)
+                    .build();
+            return NimbusJwtDecoder.withJwkSource(keys).jwsAlgorithm(SignatureAlgorithm.RS256).build();
+        } catch (MalformedURLException e) {
+            throw new IllegalArgumentException("Not a JWK set URL: " + jwkSetUri, e);
+        }
     }
 
     /** Applies {@link #validator} to a signature-checking decoder (Google's keys in production, a test key in tests). */
